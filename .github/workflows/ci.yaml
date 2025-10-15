@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - v[0-9]+.[0-9]+.[0-9]+
+  pull_request:
+    types:
+      - opened # opened
+      - reopened # reopened
+      - synchronize # new commit(s) pushed
+      - ready_for_review # for draft support
+
+jobs:
+  # Go Linters
+  golint:
+    name: Go Linters
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Golang
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Get Linter Module Version
+        id: golangci-lint-module
+        run: echo "version=$(go list -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2)" >> $GITHUB_OUTPUT
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: ${{ steps.golangci-lint-module.outputs.version }}
+          args: --timeout=10m
+  # Go Tests
+  gotests:
+    name: Go Tests
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Golang
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Check go modules
+        run: |
+          go mod tidy
+          if git status --porcelain=v1 go.mod go.sum | tee /dev/stderr | [ $(wc -l) -ne 0 ]; then
+            echo "::error ::Dirty go.(mod|sum), please run go mod tidy." 1>&2
+            exit 1
+          fi
+      - name: Run Go tests
+        run: go test -v -race -coverprofile=coverage.out ./...
+      - name: Generate test coverage
+        run: |
+          go tool cover -html=coverage.out -o coverage.html && \
+          tar cvfJ test-coverage.tar.xz coverage.out coverage.html
+      - name: Upload test coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-coverage
+          path: test-coverage.tar.xz
+  # Docker Build
+  docker-build:
+    name: Docker Build
+    needs: [golint, gotests]
+    if: |
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'BUILD'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Get Version
+        id: get-version
+        run: |
+          # fetch tags and build image version
+          git fetch --depth=1 origin +refs/tags/*:refs/tags/*
+          echo "version=$(git describe --tags --always --match 'v*[0-9].*[0-9].*[0-9]')" >> $GITHUB_OUTPUT
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          push: true
+          context: .
+          platforms: |
+            linux/amd64
+            linux/arm64
+          build-args: |
+            VERSION=${{ steps.get-version.outputs.version }}
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ steps.get-version.outputs.version }}
+            ghcr.io/${{ github.repository }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

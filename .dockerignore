@@ -1,0 +1,22 @@
+# Git
+
+.git
+.gitignore
+
+# Generated files
+
+validator_keys/
+
+# IDE files
+
+.idea/
+.vscode/
+
+# Test files
+
+\*\_test.go
+
+# Docker files
+
+Dockerfile
+.dockerignore

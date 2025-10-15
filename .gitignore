@@ -1,0 +1,35 @@
+# Compiled binary
+bin/
+/deposit
+
+# Generated validator keys and sensitive data
+keystore-*
+deposit_data.json
+password.txt
+mnemonic.txt
+
+# Go specific
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+go.work
+
+# IDE specific
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
+# Test binary, built with `go test -c`
+*.test
+
+# Output of the go coverage tool
+*.out
+
+# Dependency directories (remove the comment below to include it)
+vendor/
