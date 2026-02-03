@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/OffchainLabs/prysm/v6/config/params"
+	"github.com/OffchainLabs/prysm/v7/config/params"
 	"github.com/curvegrid/go-deposit"
 	"github.com/curvegrid/go-deposit/internal/test"
 	"github.com/stretchr/testify/require"
